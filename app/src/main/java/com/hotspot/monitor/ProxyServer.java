@@ -116,8 +116,8 @@ public final class ProxyServer {
                 return;
             }
 
-            if (target.startsWith("/")) { // proxy'nin kendisine gelen istek
-                serveLocal(out, target);
+            if (target.startsWith("/")) { // proxy'nin/sunucunun kendisine gelen istek
+                Dashboard.respond(out, target, client.getInetAddress().isLoopbackAddress());
                 return;
             }
 
@@ -298,26 +298,6 @@ public final class ProxyServer {
                 .getBytes(StandardCharsets.UTF_8);
         out.write(("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "
                 + b.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-        out.write(b);
-        out.flush();
-    }
-
-    private void serveLocal(OutputStream out, String path) throws IOException {
-        String ipHost = HotspotService.ownerIp;
-        String body, type;
-        if (path.startsWith("/proxy.pac") || path.startsWith("/wpad.dat")) {
-            type = "application/x-ns-proxy-autoconfig";
-            body = "function FindProxyForURL(url, host) { return \"PROXY " + ipHost + ":" + port + "\"; }";
-        } else {
-            type = "text/html; charset=utf-8";
-            body = "<html><body style='font-family:sans-serif'><h2>Hotspot Monitor</h2>"
-                    + "<p>Wi-Fi ayarlarında proxy olarak <b>" + ipHost + "</b> port <b>" + port + "</b> girin,<br>"
-                    + "ya da otomatik proxy (PAC) adresi: <b>http://" + ipHost + ":" + port + "/proxy.pac</b></p></body></html>";
-        }
-        byte[] b = body.getBytes(StandardCharsets.UTF_8);
-        String head = "HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length
-                + "\r\nConnection: close\r\n\r\n";
-        out.write(head.getBytes(StandardCharsets.US_ASCII));
         out.write(b);
         out.flush();
     }

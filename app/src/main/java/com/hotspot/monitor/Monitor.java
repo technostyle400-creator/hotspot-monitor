@@ -123,6 +123,17 @@ public final class Monitor {
         return c;
     }
 
+    /** Kayıtlı cihaz ismi (IP ya da MAC'e göre); yoksa null. */
+    public static String alias(String ip) {
+        if (prefs == null) return null;
+        String a = prefs.getString("alias_" + ip, "");
+        if (a.isEmpty()) {
+            Client c = clients.get(ip);
+            if (c != null && c.mac != null) a = prefs.getString("alias_mac_" + c.mac, "");
+        }
+        return a.isEmpty() ? null : a;
+    }
+
     /** Her saniye çağrılır: anlık hızları günceller. */
     public static void sampleAll() {
         long now = System.currentTimeMillis();
