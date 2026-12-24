@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+android {
+    namespace = 'com.hotspot.monitor'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.hotspot.monitor'
+        minSdk = 29
+        targetSdk = 35
+        // Yeni sürüm çıkarırken ikisini de artırın, sonra release.ps1 çalıştırın.
+        versionCode = 2
+        versionName = '1.1'
+    }
+    signingConfigs {
+        release {
+            // Şifreler depoda değil: %USERPROFILE%\.gradle\gradle.properties
+            if (project.hasProperty('HOTSPOT_STORE_FILE')) {
+                storeFile = file(HOTSPOT_STORE_FILE)
+                storePassword = HOTSPOT_STORE_PASSWORD
+                keyAlias = HOTSPOT_KEY_ALIAS
+                keyPassword = HOTSPOT_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = project.hasProperty('HOTSPOT_STORE_FILE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
