@@ -1,8 +1,8 @@
-{
-  "versionCode": 1,
-  "versionName": "1.0",
-  "force": true,
-  "minVersionCode": 0,
-  "notes": "",
-  "apkUrl": "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
+﻿{
+    "versionCode":  2,
+    "versionName":  "1.1",
+    "force":  true,
+    "minVersionCode":  0,
+    "notes":  "Trafik kaydı (CSV), uygulama tespiti, zorunlu güncelleme",
+    "apkUrl":  "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
 }
