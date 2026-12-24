@@ -561,20 +561,21 @@ public class MainActivity extends Activity {
     // ---------- Menü ----------
 
     private void menu() {
-        String[] items = {"Geçen HTTP içerikleri", "Yönetim panelini aç (web sunucusu)",
+        String[] items = {"📱 Bu telefondaki uygulamalar", "Geçen HTTP içerikleri", "Yönetim panelini aç (web sunucusu)",
                 "Kayıt dosyasını aç", "Kayıt dosyasını paylaş", "Kayıtları dışa aktar (CSV)",
                 "Engellenen siteler", "Site engelle (yaz)", "En çok ziyaret edilenler",
                 "Ekrandaki kayıtları temizle", "Güncellemeleri kontrol et"};
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setItems(items, (d, w) -> {
             switch (w) {
-                case 0: captureList(); break;
-                case 1: openPanel(); break;
-                case 2: case 3: logFile(w == 2); break;
-                case 4: export(); break;
-                case 5: blockedSitesDialog(); break;
-                case 6: addBlockedSite(); break;
-                case 7: topSites(); break;
-                case 8: Monitor.clear(); refresh(); break;
+                case 0: startActivity(new Intent(this, AppsActivity.class)); break;
+                case 1: captureList(); break;
+                case 2: openPanel(); break;
+                case 3: case 4: logFile(w == 3); break;
+                case 5: export(); break;
+                case 6: blockedSitesDialog(); break;
+                case 7: addBlockedSite(); break;
+                case 8: topSites(); break;
+                case 9: Monitor.clear(); refresh(); break;
                 default: Updater.check(this, true);
             }
         }).show();

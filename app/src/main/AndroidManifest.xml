@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
 
     <application
@@ -27,6 +28,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AppsActivity" android:exported="false"
+            android:label="Telefondaki uygulamalar" />
         <service android:name=".HotspotService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
     </application>

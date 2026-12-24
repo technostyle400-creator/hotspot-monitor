@@ -1,8 +1,8 @@
 {
-    "versionCode":  6,
-    "versionName":  "1.5",
+    "versionCode":  7,
+    "versionName":  "1.6",
     "force":  true,
     "minVersionCode":  0,
-    "notes":  "Sifresiz HTTP trafiginin tam icerigi (adres, basliklar, govde, cevap) panelde ve uygulamada gorunur",
+    "notes":  "Bu telefondaki tum yuklu uygulamalar + cihaz bilgisi; ara, ac, kaldir",
     "apkUrl":  "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
 }

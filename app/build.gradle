@@ -6,13 +6,13 @@ android {
         applicationId = 'com.hotspot.monitor'
         minSdk = 29
         targetSdk = 35
-        // Yeni sÃƒÆ’Ã‚Â¼rÃƒÆ’Ã‚Â¼m ÃƒÆ’Ã‚Â§Ãƒâ€žÃ‚Â±karÃƒâ€žÃ‚Â±rken ikisini de artÃƒâ€žÃ‚Â±rÃƒâ€žÃ‚Â±n, sonra release.ps1 ÃƒÆ’Ã‚Â§alÃƒâ€žÃ‚Â±Ãƒâ€¦Ã…Â¸tÃƒâ€žÃ‚Â±rÃƒâ€žÃ‚Â±n.
-        versionCode = 6
-        versionName = '1.5'
+        // Yeni sÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¼rÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¼m ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±karÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±rken ikisini de artÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±rÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±n, sonra release.ps1 ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§alÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€¦Ã‚Â¸tÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±rÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€šÃ‚Â±n.
+        versionCode = 7
+        versionName = '1.6'
     }
     signingConfigs {
         release {
-            // Ãƒâ€¦Ã…Â¾ifreler depoda deÃƒâ€žÃ…Â¸il: %USERPROFILE%\.gradle\gradle.properties
+            // ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€¦Ã‚Â¾ifreler depoda deÃƒÆ’Ã¢â‚¬Å¾Ãƒâ€¦Ã‚Â¸il: %USERPROFILE%\.gradle\gradle.properties
             if (project.hasProperty('HOTSPOT_STORE_FILE')) {
                 storeFile = file(HOTSPOT_STORE_FILE)
                 storePassword = HOTSPOT_STORE_PASSWORD
