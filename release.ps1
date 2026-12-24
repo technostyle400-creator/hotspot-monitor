@@ -25,7 +25,7 @@ $current.versionCode = $code
 $current.versionName = $name
 $current.force = -not $Optional
 $current.notes = $Notes
-$current | ConvertTo-Json | Set-Content version.json -Encoding utf8
+[IO.File]::WriteAllText("$PSScriptRoot\version.json", ($current | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 git add -A
 git commit -m "Sürüm $name"
 git push
