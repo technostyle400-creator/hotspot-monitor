@@ -190,8 +190,62 @@ public final class Monitor {
         return out;
     }
 
+    // ---------- HTTP içerik yakalama (yalnız şifresiz HTTP) ----------
+    public static final class Capture {
+        public final long time = System.currentTimeMillis();
+        public final String ip, method, url;
+        public volatile int status;
+        public volatile String reqHeaders = "", reqBody = "", respHeaders = "", respBody = "", type = "";
+        public volatile long reqLen, respLen;
+        public volatile boolean reqTrunc, respTrunc;
+        Capture(String ip, String method, String url) { this.ip = ip; this.method = method; this.url = url; }
+    }
+
+    private static final int MAX_CAPTURES = 200;
+    public static final int CAP_BYTES = 16 * 1024;
+    private static final ArrayDeque<Capture> captures = new ArrayDeque<>();
+
+    public static Capture newCapture(String ip, String method, String url) {
+        Capture c = new Capture(ip, method, url);
+        synchronized (captures) {
+            captures.addLast(c);
+            while (captures.size() > MAX_CAPTURES) captures.removeFirst();
+        }
+        return c;
+    }
+
+    public static List<Capture> captures(int limit) {
+        List<Capture> out = new ArrayList<>();
+        synchronized (captures) {
+            for (Iterator<Capture> it = captures.descendingIterator(); it.hasNext() && out.size() < limit; )
+                out.add(it.next());
+        }
+        return out;
+    }
+
+    public static Capture captureAt(int indexFromNewest) {
+        List<Capture> l = captures(MAX_CAPTURES);
+        return indexFromNewest >= 0 && indexFromNewest < l.size() ? l.get(indexFromNewest) : null;
+    }
+
+    /** Baytları metne çevir; metinsel değilse açıklama döndür. */
+    public static String asText(byte[] b, int len, String contentType) {
+        if (len <= 0) return "";
+        String ct = contentType == null ? "" : contentType.toLowerCase();
+        boolean textual = ct.contains("text") || ct.contains("json") || ct.contains("xml")
+                || ct.contains("urlencoded") || ct.contains("javascript") || ct.contains("html") || ct.isEmpty();
+        if (!textual) {
+            // yine de baytların büyük kısmı yazdırılabilirse metin say
+            int printable = 0, n = Math.min(len, 512);
+            for (int i = 0; i < n; i++) { int v = b[i] & 0xff; if (v == 9 || v == 10 || v == 13 || (v >= 32 && v < 127) || v >= 160) printable++; }
+            if (printable < n * 0.85) return "[ikili veri, " + len + " byte]";
+        }
+        return new String(b, 0, len, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     public static void clear() {
         synchronized (visits) { visits.clear(); }
+        synchronized (captures) { captures.clear(); }
         clients.clear();
     }
 }

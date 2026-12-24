@@ -42,6 +42,12 @@ public final class Dashboard {
             send(out, 200, "application/json; charset=utf-8", api().getBytes(StandardCharsets.UTF_8));
             return;
         }
+        if (path.equals("/cap")) {
+            int i = -1;
+            try { i = Integer.parseInt(parse(query).getOrDefault("i", "-1")); } catch (Exception ignored) {}
+            send(out, 200, "application/json; charset=utf-8", capDetail(i).getBytes(StandardCharsets.UTF_8));
+            return;
+        }
         if (path.equals("/ctl")) {
             Map<String, String> p = parse(query);
             String site = p.get("site");
@@ -111,7 +117,43 @@ public final class Dashboard {
                 sites.put(s);
             }
             o.put("sites", sites);
+
+            JSONArray caps = new JSONArray();
+            List<Monitor.Capture> cl = Monitor.captures(80);
+            for (int i = 0; i < cl.size(); i++) {
+                Monitor.Capture cp = cl.get(i);
+                JSONObject j = new JSONObject();
+                j.put("i", i);
+                j.put("time", cp.time);
+                String nm = Monitor.alias(cp.ip);
+                j.put("dev", nm != null ? nm : cp.ip);
+                j.put("method", cp.method);
+                j.put("url", cp.url);
+                j.put("status", cp.status);
+                j.put("type", cp.type);
+                j.put("rlen", cp.respLen);
+                caps.put(j);
+            }
+            o.put("caps", caps);
             o.put("blockedSites", new JSONArray(Monitor.blockedSites));
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    private static String capDetail(int i) {
+        JSONObject o = new JSONObject();
+        try {
+            Monitor.Capture c = Monitor.captureAt(i);
+            if (c == null) { o.put("ok", false); return o.toString(); }
+            o.put("ok", true);
+            o.put("method", c.method);
+            o.put("url", c.url);
+            o.put("status", c.status);
+            o.put("type", c.type);
+            o.put("reqHeaders", c.reqHeaders);
+            o.put("reqBody", c.reqBody + (c.reqTrunc ? "\n…[kesildi, toplam " + c.reqLen + " byte]" : ""));
+            o.put("respHeaders", c.respHeaders);
+            o.put("respBody", c.respBody + (c.respTrunc ? "\n…[kesildi, toplam " + c.respLen + " byte]" : ""));
         } catch (Exception ignored) {}
         return o.toString();
     }
@@ -177,13 +219,18 @@ public final class Dashboard {
                 + "<div class='hero'><h1>HOTSPOT MONITOR — SUNUCU</h1><div class='st' id=st>…</div>"
                 + "<div class='d' id=det></div><div class='sp' id=sp></div></div>"
                 + "<div class='tabs'><button id=t0 class='on' onclick='T(0)'>Cihazlar</button>"
-                + "<button id=t1 onclick='T(1)'>Siteler</button><button id=t2 onclick='T(2)'>Uygulamalar</button></div>"
+                + "<button id=t1 onclick='T(1)'>Siteler</button><button id=t2 onclick='T(2)'>Uygulama</button>"
+                + "<button id=t3 onclick='T(3)'>İçerik</button></div>"
                 + "<div class='row hide' id=srow><input id=sin placeholder='engellenecek site, örn: youtube.com'>"
                 + "<button class='b bred' onclick='blockSite()'>Engelle</button></div>"
                 + "<div id=list></div>"
+                + "<div id=ov onclick='if(event.target==this)this.style.display=\"none\"' style='display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);padding:14px;overflow:auto'>"
+                + "<div style='max-width:760px;margin:20px auto;background:#1a2232;border-radius:16px;padding:16px'>"
+                + "<button class='b bgrn' style='float:right' onclick='document.getElementById(\"ov\").style.display=\"none\"'>Kapat</button>"
+                + "<div id=ovc style='white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,monospace;font-size:12px;color:#ecf0f6'></div></div></div>"
                 + "<script>"
                 + "var tab=0,data={};"
-                + "function T(n){tab=n;for(var i=0;i<3;i++)document.getElementById('t'+i).className=i==n?'on':'';"
+                + "function T(n){tab=n;for(var i=0;i<4;i++)document.getElementById('t'+i).className=i==n?'on':'';"
                 + "document.getElementById('srow').className=n==1?'row':'row hide';draw();}"
                 + "function rate(b){return b<1024?b+' B/s':b<1048576?(b/1024).toFixed(0)+' KB/s':(b/1048576).toFixed(1)+' MB/s';}"
                 + "function sz(b){return b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';}"
@@ -208,10 +255,19 @@ public final class Dashboard {
                 + "(s.kind=='HTTPS'?'🔒 ':'🌐 ')+\"<span class='\"+(s.blocked?'strike':'')+\"'>\"+esc(s.host)+\"</span>\"+(s.count>1?' ×'+s.count:'')+\"</div>\"+"
                 + "\"<div class=mt>\"+ago(s.time)+' önce • '+esc(s.dev)+(s.app?' • 🧩 '+esc(s.app):'')+\"</div></div>\"+"
                 + "\"<button class='b \"+(s.blocked?'bgrn':'bred')+\"' onclick=\\\"ctl('site','\"+esc(s.host)+\"',\"+(s.blocked?0:1)+\")\\\">\"+(s.blocked?'Aç':'Engelle')+\"</button></div>\";});}"
-                + "else{var m={};(o.devices||[]).forEach(function(c){});var ap={};(o.sites||[]).forEach(function(s){if(s.app){ap[s.app]=(ap[s.app]||0)+s.count;}});"
+                + "else if(tab==2){var ap={};(o.sites||[]).forEach(function(s){if(s.app){ap[s.app]=(ap[s.app]||0)+s.count;}});"
                 + "var ks=Object.keys(ap).sort(function(a,b){return ap[b]-ap[a];});if(!ks.length)h='<div class=e>Uygulama yok</div>';"
                 + "ks.forEach(function(k){h+=\"<div class=card><div class=col><div class=nm style='font-size:15px'>🧩 \"+esc(k)+\"</div><div class=mt>\"+ap[k]+\" istek</div></div></div>\";});}"
+                + "else{var cs=o.caps||[];if(!cs.length)h='<div class=e>Şifresiz (HTTP) içerik yok.<br>HTTPS içeriği şifrelidir, görünmez.</div>';"
+                + "cs.forEach(function(c){h+=\"<div class=card onclick=\\\"showCap(\"+c.i+\")\\\"><div class=col>\"+"
+                + "\"<div class=nm style='font-size:14px'>\"+esc(c.method)+' '+(c.status?('<span style=color:#22c55e>'+c.status+'</span> '):'')+\"</div>\"+"
+                + "\"<div class=mt>\"+esc(c.url)+\"</div>\"+"
+                + "\"<div class=mt>\"+esc(c.dev)+' • '+ago(c.time)+' önce'+(c.type?' • '+esc(c.type.split(';')[0]):'')+' • '+sz(c.rlen)+\"</div></div></div>\";});}"
                 + "document.getElementById('list').innerHTML=h;}"
+                + "function showCap(i){fetch('/cap?i='+i).then(function(r){return r.json();}).then(function(d){if(!d.ok)return;"
+                + "var t='▶ İSTEK\\n'+d.method+' '+d.url+'\\n\\n'+d.reqHeaders+'\\n\\n'+(d.reqBody||'(gövde yok)')+"
+                + "'\\n\\n◀ CEVAP ('+d.status+')\\n'+d.respHeaders+'\\n\\n'+(d.respBody||'(gövde yok)');"
+                + "document.getElementById('ovc').textContent=t;document.getElementById('ov').style.display='block';});}"
                 + "load();setInterval(load,2000);"
                 + "</script></body></html>";
     }

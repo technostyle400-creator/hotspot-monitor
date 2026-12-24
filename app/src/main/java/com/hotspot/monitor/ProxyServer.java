@@ -134,17 +134,54 @@ public final class ProxyServer {
             upstream.connect(new InetSocketAddress(host, p), 15_000);
             StringBuilder req = new StringBuilder();
             req.append(method).append(' ').append(path).append(' ').append(version).append("\r\n");
-            for (String h : headers) {
-                String lower = h.toLowerCase();
+            for (String hh : headers) {
+                String lower = hh.toLowerCase();
                 if (lower.startsWith("proxy-") || lower.startsWith("connection:") || lower.startsWith("keep-alive:")) continue;
-                req.append(h).append("\r\n");
+                req.append(hh).append("\r\n");
             }
             req.append("Connection: close\r\n\r\n");
+            OutputStream upOut = upstream.getOutputStream();
             byte[] head = req.toString().getBytes(StandardCharsets.ISO_8859_1);
-            upstream.getOutputStream().write(head);
+            upOut.write(head);
             c.up.addAndGet(head.length);
             sent.addAndGet(head.length);
-            pipe(client, in, upstream, c, sent, received);
+
+            // ----- İçerik yakalama: istek gövdesi -----
+            Monitor.Capture cap = Monitor.newCapture(ip, method, target);
+            cap.reqHeaders = String.join("\n", headers);
+            long reqLen = contentLength(headers);
+            ByteArrayOutputStream reqBuf = new ByteArrayOutputStream();
+            long reqFwd = reqLen > 0 ? forwardCapture(in, upOut, reqLen, reqBuf, Monitor.CAP_BYTES) : 0;
+            upOut.flush();
+            try { upstream.shutdownOutput(); } catch (Exception ignored) {}
+            c.up.addAndGet(reqFwd); sent.addAndGet(reqFwd);
+            cap.reqLen = reqFwd;
+            cap.reqTrunc = reqFwd > reqBuf.size();
+            cap.reqBody = Monitor.asText(reqBuf.toByteArray(), reqBuf.size(), headerValue(headers, "content-type"));
+
+            // ----- İçerik yakalama: cevap -----
+            InputStream upIn = upstream.getInputStream();
+            OutputStream co = client.getOutputStream();
+            String statusLine = readLine(upIn);
+            List<String> respHdrs = new ArrayList<>();
+            StringBuilder rawHead = new StringBuilder();
+            if (statusLine != null) rawHead.append(statusLine).append("\r\n");
+            for (String hh; (hh = readLine(upIn)) != null && !hh.isEmpty(); ) { respHdrs.add(hh); rawHead.append(hh).append("\r\n"); }
+            rawHead.append("\r\n");
+            byte[] rhb = rawHead.toString().getBytes(StandardCharsets.ISO_8859_1);
+            co.write(rhb);
+            c.down.addAndGet(rhb.length); received.addAndGet(rhb.length);
+            cap.status = parseStatus(statusLine);
+            cap.respHeaders = String.join("\n", respHdrs);
+            String ctype = headerValue(respHdrs, "content-type");
+            cap.type = ctype == null ? "" : ctype;
+            ByteArrayOutputStream respBuf = new ByteArrayOutputStream();
+            long respFwd = forwardCapture(upIn, co, -1, respBuf, Monitor.CAP_BYTES);
+            co.flush();
+            c.down.addAndGet(respFwd); received.addAndGet(respFwd);
+            cap.respLen = respFwd;
+            cap.respTrunc = respFwd > respBuf.size();
+            cap.respBody = Monitor.asText(respBuf.toByteArray(), respBuf.size(), ctype);
         } catch (Exception ignored) {
         } finally {
             c.active.decrementAndGet();
@@ -226,6 +263,42 @@ public final class ProxyServer {
                 TrafficLog.connection(startMs, ip, host, kind, app, c.deviceInfo, sent.get(), received.get());
             }
         }
+    }
+
+    private static long contentLength(List<String> headers) {
+        String v = headerValue(headers, "content-length");
+        try { return v == null ? -1 : Long.parseLong(v.trim()); } catch (Exception e) { return -1; }
+    }
+
+    private static String headerValue(List<String> headers, String name) {
+        int n = name.length();
+        for (String h : headers)
+            if (h.length() > n && h.regionMatches(true, 0, name, 0, n) && h.charAt(n) == ':')
+                return h.substring(n + 1).trim();
+        return null;
+    }
+
+    private static int parseStatus(String statusLine) {
+        if (statusLine == null) return 0;
+        String[] p = statusLine.split(" ");
+        try { return p.length >= 2 ? Integer.parseInt(p[1]) : 0; } catch (Exception e) { return 0; }
+    }
+
+    /** in'den out'a aktarır; maxLen>=0 ise o kadar bayt, -1 ise akış kapanana dek. İlk cap baytı buf'a kopyalar. */
+    private static long forwardCapture(InputStream in, OutputStream out, long maxLen,
+                                       ByteArrayOutputStream buf, int cap) throws IOException {
+        byte[] b = new byte[16 * 1024];
+        long total = 0;
+        while (maxLen < 0 || total < maxLen) {
+            int want = maxLen < 0 ? b.length : (int) Math.min(b.length, maxLen - total);
+            int n = in.read(b, 0, want);
+            if (n == -1) break;
+            out.write(b, 0, n);
+            out.flush();
+            if (buf.size() < cap) buf.write(b, 0, Math.min(n, cap - buf.size()));
+            total += n;
+        }
+        return total;
     }
 
     private static void readFully(InputStream in, byte[] b) throws IOException {

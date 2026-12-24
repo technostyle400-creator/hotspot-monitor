@@ -561,17 +561,20 @@ public class MainActivity extends Activity {
     // ---------- Menü ----------
 
     private void menu() {
-        String[] items = {"Kayıt dosyasını aç", "Kayıt dosyasını paylaş", "Kayıtları dışa aktar (CSV)",
+        String[] items = {"Geçen HTTP içerikleri", "Yönetim panelini aç (web sunucusu)",
+                "Kayıt dosyasını aç", "Kayıt dosyasını paylaş", "Kayıtları dışa aktar (CSV)",
                 "Engellenen siteler", "Site engelle (yaz)", "En çok ziyaret edilenler",
                 "Ekrandaki kayıtları temizle", "Güncellemeleri kontrol et"};
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setItems(items, (d, w) -> {
             switch (w) {
-                case 0: case 1: logFile(w == 0); break;
-                case 2: export(); break;
-                case 3: blockedSitesDialog(); break;
-                case 4: addBlockedSite(); break;
-                case 5: topSites(); break;
-                case 6: Monitor.clear(); refresh(); break;
+                case 0: captureList(); break;
+                case 1: openPanel(); break;
+                case 2: case 3: logFile(w == 2); break;
+                case 4: export(); break;
+                case 5: blockedSitesDialog(); break;
+                case 6: addBlockedSite(); break;
+                case 7: topSites(); break;
+                case 8: Monitor.clear(); refresh(); break;
                 default: Updater.check(this, true);
             }
         }).show();
@@ -599,6 +602,51 @@ public class MainActivity extends Activity {
                     String host = et.getText().toString().trim();
                     if (!host.isEmpty()) { Monitor.setSiteBlocked(host, true); refresh(); }
                 }).setNegativeButton("İptal", null).show();
+    }
+
+    private void openPanel() {
+        String url = "http://localhost:" + HotspotService.PORT + "/";
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+        catch (Exception e) { toast("Tarayıcıda açın: " + url); }
+    }
+
+    private void captureList() {
+        List<Monitor.Capture> caps = Monitor.captures(200);
+        if (caps.isEmpty()) {
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setMessage("Şifresiz (HTTP) içerik yok.\nHTTPS trafiğinin içeriği şifrelidir, görünmez.")
+                    .setPositiveButton("Tamam", null).show();
+            return;
+        }
+        String[] labels = new String[caps.size()];
+        for (int i = 0; i < caps.size(); i++) {
+            Monitor.Capture c = caps.get(i);
+            String u = c.url.length() > 60 ? c.url.substring(0, 60) + "…" : c.url;
+            labels[i] = (c.status > 0 ? c.status + " " : "") + c.method + " " + u;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Geçen HTTP içerikleri")
+                .setItems(labels, (d, w) -> captureDetail(caps.get(w))).show();
+    }
+
+    private void captureDetail(Monitor.Capture c) {
+        String t = "▶ İSTEK\n" + c.method + " " + c.url + "\n\n" + c.reqHeaders
+                + "\n\n" + (c.reqBody.isEmpty() ? "(gövde yok)" : c.reqBody)
+                + (c.reqTrunc ? "\n…[kesildi, " + c.reqLen + " byte]" : "")
+                + "\n\n◀ CEVAP (" + c.status + ")\n" + c.respHeaders
+                + "\n\n" + (c.respBody.isEmpty() ? "(gövde yok)" : c.respBody)
+                + (c.respTrunc ? "\n…[kesildi, " + c.respLen + " byte]" : "");
+        TextView tv = new TextView(this);
+        tv.setText(t);
+        tv.setTextColor(TXT);
+        tv.setTextSize(12);
+        tv.setTextIsSelectable(true);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(tv);
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(sc).setPositiveButton("Kapat", null).show();
     }
 
     private boolean isSystemMode() { return "system".equals(prefs.getString("mode", "system")); }

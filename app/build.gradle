@@ -6,13 +6,13 @@ android {
         applicationId = 'com.hotspot.monitor'
         minSdk = 29
         targetSdk = 35
-        // Yeni sÃƒÂ¼rÃƒÂ¼m ÃƒÂ§Ã„Â±karÃ„Â±rken ikisini de artÃ„Â±rÃ„Â±n, sonra release.ps1 ÃƒÂ§alÃ„Â±Ã…Å¸tÃ„Â±rÃ„Â±n.
-        versionCode = 5
-        versionName = '1.4'
+        // Yeni sÃƒÆ’Ã‚Â¼rÃƒÆ’Ã‚Â¼m ÃƒÆ’Ã‚Â§Ãƒâ€žÃ‚Â±karÃƒâ€žÃ‚Â±rken ikisini de artÃƒâ€žÃ‚Â±rÃƒâ€žÃ‚Â±n, sonra release.ps1 ÃƒÆ’Ã‚Â§alÃƒâ€žÃ‚Â±Ãƒâ€¦Ã…Â¸tÃƒâ€žÃ‚Â±rÃƒâ€žÃ‚Â±n.
+        versionCode = 6
+        versionName = '1.5'
     }
     signingConfigs {
         release {
-            // Ã…Å¾ifreler depoda deÃ„Å¸il: %USERPROFILE%\.gradle\gradle.properties
+            // Ãƒâ€¦Ã…Â¾ifreler depoda deÃƒâ€žÃ…Â¸il: %USERPROFILE%\.gradle\gradle.properties
             if (project.hasProperty('HOTSPOT_STORE_FILE')) {
                 storeFile = file(HOTSPOT_STORE_FILE)
                 storePassword = HOTSPOT_STORE_PASSWORD

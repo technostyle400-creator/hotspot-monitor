@@ -1,8 +1,8 @@
 {
-    "versionCode":  5,
-    "versionName":  "1.4",
+    "versionCode":  6,
+    "versionName":  "1.5",
     "force":  true,
     "minVersionCode":  0,
-    "notes":  "Uygulama artik telefonda web sunucusu gibi calisir: telefondan http://localhost:8282 ile canli yonetim paneli",
+    "notes":  "Sifresiz HTTP trafiginin tam icerigi (adres, basliklar, govde, cevap) panelde ve uygulamada gorunur",
     "apkUrl":  "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
 }
