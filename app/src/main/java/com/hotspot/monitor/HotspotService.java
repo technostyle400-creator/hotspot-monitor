@@ -24,8 +24,9 @@ import java.util.List;
 /** Wi-Fi Direct grubu (hotspot) açar ve proxy'yi çalıştırır. */
 public class HotspotService extends Service {
     public static final String ACTION_STOP = "com.hotspot.monitor.STOP";
-    public static final String EXTRA_NAME = "name", EXTRA_PASS = "pass";
+    public static final String EXTRA_NAME = "name", EXTRA_PASS = "pass", EXTRA_MODE = "mode";
     public static final int PORT = 8282;
+    public static final int TRANSPARENT_PORT = 8283;
     private static final String CHANNEL = "hotspot";
 
     public static volatile boolean running;
@@ -33,6 +34,15 @@ public class HotspotService extends Service {
     public static volatile String ssid = "", pass = "";
     public static volatile String ownerIp = "192.168.49.1";
     public static volatile List<String> p2pDevices = new ArrayList<>();
+    /** "system" = telefonun kendi hotspot'u, "p2p" = Wi-Fi Direct */
+    public static volatile boolean systemMode;
+    /** Root ile tüm trafik otomatik proxy'ye yönlendiriliyor mu */
+    public static volatile boolean rootActive;
+    /** Root yok: arayüz hotspot ayar ekranını bir kez açsın */
+    public static volatile boolean needSettings;
+
+    private volatile boolean startedSoftAp;
+    private volatile String redirIface;
 
     private WifiP2pManager mgr;
     private WifiP2pManager.Channel ch;
@@ -56,6 +66,8 @@ public class HotspotService extends Service {
         running = true;
         wantName = intent != null ? intent.getStringExtra(EXTRA_NAME) : null;
         wantPass = intent != null ? intent.getStringExtra(EXTRA_PASS) : null;
+        systemMode = intent != null && "system".equals(intent.getStringExtra(EXTRA_MODE));
+        NetUtil.refreshUpstream(this);
 
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hotspot:proxy");
@@ -72,6 +84,13 @@ public class HotspotService extends Service {
             setStatus("Proxy başlatılamadı: " + e.getMessage());
         }
 
+        if (systemMode) {
+            try { proxy.startTransparent(TRANSPARENT_PORT); } catch (Exception ignored) {}
+            setStatus("Telefonun hotspot'u açılıyor…");
+            new Thread(this::startSystemHotspot).start();
+            return START_NOT_STICKY;
+        }
+
         mgr = (WifiP2pManager) getSystemService(WIFI_P2P_SERVICE);
         if (mgr == null) { setStatus("Bu cihaz Wi-Fi Direct desteklemiyor"); return START_NOT_STICKY; }
         ch = mgr.initialize(this, Looper.getMainLooper(), null);
@@ -81,6 +100,80 @@ public class HotspotService extends Service {
             @Override public void onFailure(int r) { createGroup(true); }
         });
         return START_NOT_STICKY;
+    }
+
+    // ---------- Telefonun kendi hotspot'u ----------
+
+    private void startSystemHotspot() {
+        boolean root = Root.available();
+        if (!running) return;
+        if (root && NetUtil.findHotspot(this) == null && wantPass != null && wantPass.length() >= 8) {
+            String name = wantName == null || wantName.isEmpty() ? "Hotspot" : wantName;
+            // Android 11+: hotspot'u doğrudan aç
+            if (Root.run("cmd wifi start-softap " + Root.quote(name) + " wpa2 " + Root.quote(wantPass)) != null) {
+                startedSoftAp = true;
+                ssid = name;
+                pass = wantPass;
+            }
+        }
+        if (!root || !startedSoftAp && NetUtil.findHotspot(this) == null) needSettings = true;
+        h.post(this::pollSystem);
+    }
+
+    private void pollSystem() {
+        if (!running) return;
+        new Thread(() -> {
+            NetUtil.Hotspot hs = NetUtil.findHotspot(this);
+            boolean root = Root.known() && Root.available();
+            if (hs != null) {
+                ownerIp = hs.ip;
+                if (root) {
+                    if (!hs.iface.equals(redirIface)) { removeRedirect(); applyRedirect(hs.iface); }
+                    readNeighbors(hs.iface);
+                }
+                status = "Açık (telefonun hotspot'u)";
+            } else {
+                if (redirIface != null) removeRedirect();
+                status = "Telefonun hotspot'unu açın (Ayarlar → Hotspot)";
+            }
+            h.post(() -> setStatus(status));
+            h.postDelayed(this::pollSystem, 3000);
+        }).start();
+    }
+
+    /** Root: hotspot'tan gelen tüm web trafiğini proxy'ye yönlendir, QUIC'i kapat (TCP'ye düşsün). */
+    private void applyRedirect(String iface) {
+        String i = Root.quote(iface);
+        String cmd = "iptables -w -t nat -I PREROUTING -i " + i + " -p tcp --dport 80 -j REDIRECT --to-ports " + TRANSPARENT_PORT
+                + " && iptables -w -t nat -I PREROUTING -i " + i + " -p tcp --dport 443 -j REDIRECT --to-ports " + TRANSPARENT_PORT
+                + " && iptables -w -I FORWARD -i " + i + " -p udp --dport 443 -j REJECT";
+        if (Root.run(cmd) != null) { redirIface = iface; rootActive = true; }
+    }
+
+    private void removeRedirect() {
+        String iface = redirIface;
+        rootActive = false;
+        redirIface = null;
+        if (iface == null) return;
+        String i = Root.quote(iface);
+        Root.run("iptables -w -t nat -D PREROUTING -i " + i + " -p tcp --dport 80 -j REDIRECT --to-ports " + TRANSPARENT_PORT
+                + "; iptables -w -t nat -D PREROUTING -i " + i + " -p tcp --dport 443 -j REDIRECT --to-ports " + TRANSPARENT_PORT
+                + "; iptables -w -D FORWARD -i " + i + " -p udp --dport 443 -j REJECT; true");
+    }
+
+    /** Root: hotspot'a bağlı tüm cihazları (proxy kullanmasa da) listeye ekle. */
+    private void readNeighbors(String iface) {
+        String out = Root.run("ip neigh show dev " + Root.quote(iface));
+        if (out == null) return;
+        for (String line : out.split("\n")) {
+            String[] f = line.trim().split("\\s+");
+            if (f.length < 4 || !f[0].contains(".")) continue;
+            String mac = null;
+            for (int k = 0; k < f.length - 1; k++) if (f[k].equals("lladdr")) mac = f[k + 1];
+            if (mac == null) continue;
+            String state = f[f.length - 1];
+            Monitor.seen(f[0], mac, state.equals("REACHABLE") || state.equals("DELAY") || state.equals("PROBE"));
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -110,6 +203,7 @@ public class HotspotService extends Service {
     @SuppressLint("MissingPermission")
     private void refreshGroup() {
         if (!running || mgr == null) return;
+        NetUtil.refreshUpstream(this);
         mgr.requestGroupInfo(ch, g -> {
             if (!running) return;
             if (g == null) {
@@ -137,9 +231,10 @@ public class HotspotService extends Service {
     }
 
     private void setStatus(String s) {
+        if (!running) return;
         status = s;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.notify(1, buildNotification(s.equals("Açık") ? ssid + "  •  proxy " + ownerIp + ":" + PORT : s));
+        nm.notify(1, buildNotification(s.startsWith("Açık") && !systemMode ? ssid + "  •  proxy " + ownerIp + ":" + PORT : s));
     }
 
     private Notification buildNotification(String text) {
@@ -164,6 +259,12 @@ public class HotspotService extends Service {
         running = false;
         h.removeCallbacksAndMessages(null);
         if (proxy != null) proxy.stop();
+        boolean stopAp = startedSoftAp;
+        if (systemMode) new Thread(() -> {
+            removeRedirect();
+            if (stopAp) Root.run("cmd wifi stop-softap");
+        }).start();
+        needSettings = false;
         TrafficLog.stop();
         if (mgr != null && ch != null) mgr.removeGroup(ch, null);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();

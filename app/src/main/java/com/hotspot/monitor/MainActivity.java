@@ -22,6 +22,8 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -40,6 +42,7 @@ public class MainActivity extends Activity {
     private Button startBtn, tabDevices, tabSites, tabApps;
     private TextView info, filterTv;
     private LinearLayout content;
+    private RadioGroup modeRgView;
     private int tab; // 0 cihazlar, 1 siteler, 2 uygulamalar
     private String filterIp;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -66,7 +69,23 @@ public class MainActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
 
-        root.addView(label("Ağ adı (DIRECT-HS- ön eki eklenir)"));
+        root.addView(label("Paylaşım yöntemi"));
+        RadioGroup modeRg = new RadioGroup(this);
+        RadioButton rbSystem = new RadioButton(this);
+        rbSystem.setId(View.generateViewId());
+        rbSystem.setText("Telefonun hotspot'u (önerilen)\nCihazlar ayar yapmadan internete girer");
+        RadioButton rbP2p = new RadioButton(this);
+        rbP2p.setId(View.generateViewId());
+        rbP2p.setText("Wi-Fi Direct\nCihazlarda proxy ayarı gerekir");
+        modeRg.addView(rbSystem);
+        modeRg.addView(rbP2p);
+        modeRg.check(isSystemMode() ? rbSystem.getId() : rbP2p.getId());
+        modeRg.setOnCheckedChangeListener((g, id) ->
+                prefs.edit().putString("mode", id == rbSystem.getId() ? "system" : "p2p").apply());
+        root.addView(modeRg);
+        modeRgView = modeRg;
+
+        root.addView(label("Ağ adı"));
         nameEt = new EditText(this);
         nameEt.setSingleLine();
         nameEt.setText(prefs.getString("name", "Telefon"));
@@ -152,11 +171,10 @@ public class MainActivity extends Activity {
         prefs.edit().putString("name", name).putString("pass", pass).apply();
 
         List<String> need = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= 33) {
-            need.add(Manifest.permission.NEARBY_WIFI_DEVICES);
-            need.add(Manifest.permission.POST_NOTIFICATIONS);
-        } else {
-            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!isSystemMode()) {
+            if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.NEARBY_WIFI_DEVICES);
+            else need.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
         List<String> missing = new ArrayList<>();
         for (String s : need) if (checkSelfPermission(s) != PackageManager.PERMISSION_GRANTED) missing.add(s);
@@ -178,13 +196,14 @@ public class MainActivity extends Activity {
     }
 
     private void startHotspot() {
-        if (Build.VERSION.SDK_INT < 33) {
+        if (Build.VERSION.SDK_INT < 33 && !isSystemMode()) {
             LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
             if (!lm.isLocationEnabled()) toast("Android 12 ve altında Konum servisi açık olmalı");
         }
         Intent i = new Intent(this, HotspotService.class)
                 .putExtra(HotspotService.EXTRA_NAME, prefs.getString("name", "Telefon"))
-                .putExtra(HotspotService.EXTRA_PASS, prefs.getString("pass", ""));
+                .putExtra(HotspotService.EXTRA_PASS, prefs.getString("pass", ""))
+                .putExtra(HotspotService.EXTRA_MODE, isSystemMode() ? "system" : "p2p");
         startForegroundService(i);
         h.postDelayed(this::refresh, 500);
     }
@@ -196,10 +215,29 @@ public class MainActivity extends Activity {
         startBtn.setText(on ? "HOTSPOT'U DURDUR" : "HOTSPOT'U BAŞLAT");
         nameEt.setEnabled(!on);
         passEt.setEnabled(!on);
+        for (int k = 0; k < modeRgView.getChildCount(); k++) modeRgView.getChildAt(k).setEnabled(!on);
+        if (on && HotspotService.needSettings) {
+            HotspotService.needSettings = false;
+            openTetherSettings();
+        }
 
         StringBuilder sb = new StringBuilder();
         sb.append("Durum: ").append(HotspotService.status);
-        if (on && !HotspotService.ssid.isEmpty()) {
+        if (on && HotspotService.systemMode) {
+            String ip = HotspotService.ownerIp;
+            if (!HotspotService.ssid.isEmpty())
+                sb.append("\n\nWi-Fi adı:  ").append(HotspotService.ssid).append("\nŞifre:  ").append(HotspotService.pass);
+            else
+                sb.append("\n\nWi-Fi adı ve şifre: telefonun hotspot ayarlarındaki gibi");
+            if (HotspotService.rootActive) {
+                sb.append("\n\n✅ Root: bağlı tüm cihazlar ve siteleri otomatik görünür. Cihazlarda ayar gerekmez.");
+            } else if (HotspotService.status.startsWith("Açık")) {
+                sb.append("\n\nCihazlar internete ayarsız girer. Sitelerinin burada görünmesi için cihazın Wi-Fi ayarında:")
+                  .append("\n   Proxy: Manuel  •  Sunucu: ").append(ip).append("  •  Port: ").append(HotspotService.PORT)
+                  .append("\n   veya Otomatik: http://").append(ip).append(':').append(HotspotService.PORT).append("/proxy.pac")
+                  .append("\n(Telefon rootluysa bu ayar da gerekmez.)");
+            }
+        } else if (on && !HotspotService.ssid.isEmpty()) {
             String ip = HotspotService.ownerIp;
             sb.append("\n\nWi-Fi adı:  ").append(HotspotService.ssid)
               .append("\nŞifre:  ").append(HotspotService.pass)
@@ -243,6 +281,7 @@ public class MainActivity extends Activity {
             String apps = topApps(c, 4);
             t.setText((active ? "🟢 " : "⚪ ") + alias(c.ip) + "\n"
                     + (c.deviceInfo != null ? "📱 " + c.deviceInfo + "\n" : "")
+                    + (c.mac != null ? "MAC " + c.mac + "\n" : "")
                     + c.ip + "  •  son: " + ago(now - c.lastSeen) + "\n"
                     + "↓ " + bytes(c.down.get()) + "   ↑ " + bytes(c.up.get())
                     + "   •  " + c.hosts.size() + " site  •  " + c.active.get() + " aktif bağlantı"
@@ -328,6 +367,22 @@ public class MainActivity extends Activity {
                     else if (w == 4) topSites();
                     else Updater.check(this, true);
                 }).show();
+    }
+
+    private boolean isSystemMode() { return "system".equals(prefs.getString("mode", "system")); }
+
+    private void openTetherSettings() {
+        toast("Mobil hotspot'u açın, sonra bu uygulamaya geri dönün");
+        Intent[] tries = {
+                new Intent().setClassName("com.android.settings", "com.android.settings.Settings$TetherSettingsActivity"),
+                new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"),
+                new Intent().setClassName("com.android.settings", "com.android.settings.Settings$WifiTetherSettingsActivity"),
+                new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS),
+                new Intent(android.provider.Settings.ACTION_SETTINGS)
+        };
+        for (Intent i : tries) {
+            try { startActivity(i); return; } catch (Exception ignored) {}
+        }
     }
 
     private void logFile(boolean open) {

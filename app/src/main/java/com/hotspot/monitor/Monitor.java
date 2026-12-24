@@ -23,6 +23,7 @@ public final class Monitor {
         public final ConcurrentHashMap<String, AtomicInteger> hosts = new ConcurrentHashMap<>();
         public final ConcurrentHashMap<String, AppStat> apps = new ConcurrentHashMap<>();
         public volatile String deviceInfo;
+        public volatile String mac;
         Client(String ip) { this.ip = ip; }
     }
 
@@ -51,6 +52,13 @@ public final class Monitor {
         Client c = clients.computeIfAbsent(ip, Client::new);
         c.lastSeen = System.currentTimeMillis();
         return c;
+    }
+
+    /** Root ile ARP tablosundan görülen cihaz. */
+    public static void seen(String ip, String mac, boolean active) {
+        Client c = clients.computeIfAbsent(ip, Client::new);
+        c.mac = mac;
+        if (active) c.lastSeen = System.currentTimeMillis();
     }
 
     public static void visit(String ip, String host, String kind, String userAgent) {
