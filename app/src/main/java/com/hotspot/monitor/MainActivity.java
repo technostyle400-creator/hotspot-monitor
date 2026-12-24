@@ -391,6 +391,8 @@ public class MainActivity extends Activity {
         }
         if (TrafficLog.isEnabled() && TrafficLog.currentName != null)
             sb.append("\n💾 ").append(TrafficLog.currentName);
+        if (Monitor.panelPass() != null)
+            sb.append("\n🔒 Uzaktan panel: http://").append(ip).append(":").append(HotspotService.PORT).append("/admin");
         return sb.toString();
     }
 
@@ -562,7 +564,7 @@ public class MainActivity extends Activity {
 
     private void menu() {
         String[] items = {"📱 Bu telefondaki uygulamalar", "Geçen HTTP içerikleri", "Yönetim panelini aç (web sunucusu)",
-                "Kayıt dosyasını aç", "Kayıt dosyasını paylaş", "Kayıtları dışa aktar (CSV)",
+                "Panel şifresi (uzaktan erişim)", "Kayıt dosyasını aç", "Kayıt dosyasını paylaş", "Kayıtları dışa aktar (CSV)",
                 "Engellenen siteler", "Site engelle (yaz)", "En çok ziyaret edilenler",
                 "Ekrandaki kayıtları temizle", "Güncellemeleri kontrol et"};
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setItems(items, (d, w) -> {
@@ -570,12 +572,13 @@ public class MainActivity extends Activity {
                 case 0: startActivity(new Intent(this, AppsActivity.class)); break;
                 case 1: captureList(); break;
                 case 2: openPanel(); break;
-                case 3: case 4: logFile(w == 3); break;
-                case 5: export(); break;
-                case 6: blockedSitesDialog(); break;
-                case 7: addBlockedSite(); break;
-                case 8: topSites(); break;
-                case 9: Monitor.clear(); refresh(); break;
+                case 3: setPanelPass(); break;
+                case 4: case 5: logFile(w == 4); break;
+                case 6: export(); break;
+                case 7: blockedSitesDialog(); break;
+                case 8: addBlockedSite(); break;
+                case 9: topSites(); break;
+                case 10: Monitor.clear(); refresh(); break;
                 default: Updater.check(this, true);
             }
         }).show();
@@ -606,9 +609,25 @@ public class MainActivity extends Activity {
     }
 
     private void openPanel() {
-        String url = "http://localhost:" + HotspotService.PORT + "/";
+        String url = "http://localhost:" + HotspotService.PORT + "/admin";
         try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
         catch (Exception e) { toast("Tarayıcıda açın: " + url); }
+    }
+
+    private void setPanelPass() {
+        EditText et = input(prefs.getString("panelPass", ""), true);
+        et.setHint("boş = uzaktan erişim kapalı");
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Panel şifresi")
+                .setMessage("Şifre koyarsan başka cihazlardan http://" + HotspotService.ownerIp + ":"
+                        + HotspotService.PORT + "/admin adresinden şifreyle girebilirsin. Telefonun kendisi her zaman şifresiz girer.\n"
+                        + "Not: bağlantı şifresiz HTTP'dir, sadece yerel ağ için uygundur.")
+                .setView(et)
+                .setPositiveButton("Kaydet", (d, w) -> {
+                    prefs.edit().putString("panelPass", et.getText().toString().trim()).apply();
+                    toast(et.getText().toString().trim().isEmpty() ? "Uzaktan erişim kapatıldı" : "Panel şifresi kaydedildi");
+                    refresh();
+                }).setNegativeButton("İptal", null).show();
     }
 
     private void captureList() {

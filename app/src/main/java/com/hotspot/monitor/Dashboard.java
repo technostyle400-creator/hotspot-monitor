@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.Map;
 public final class Dashboard {
     private Dashboard() {}
 
-    public static void respond(OutputStream out, String rawPath, boolean admin) throws IOException {
+    public static void respond(OutputStream out, String rawPath, boolean loopback, List<String> reqHeaders) throws IOException {
         String path = rawPath;
         String query = "";
         int q = rawPath.indexOf('?');
@@ -33,7 +34,20 @@ public final class Dashboard {
             return;
         }
 
-        if (!admin) { // bağlı cihazlar: sadece yardım sayfası
+        String pass = Monitor.panelPass();
+        boolean admin = loopback || (pass != null && pass.equals(cookie(reqHeaders, "hsauth")));
+
+        if (!admin) {
+            // Yönetim paneli /admin'de; şifre varsa giriş ekranı, yoksa ana ekran yardımı.
+            if (path.equals("/admin")) {
+                send(out, 200, "text/html; charset=utf-8",
+                        (pass != null ? loginPage(false) : guestPage()).getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            if (path.equals("/api") || path.equals("/ctl") || path.equals("/cap")) {
+                send(out, 403, "application/json; charset=utf-8", "{\"ok\":false,\"auth\":false}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
             send(out, 200, "text/html; charset=utf-8", guestPage().getBytes(StandardCharsets.UTF_8));
             return;
         }
@@ -156,6 +170,40 @@ public final class Dashboard {
             o.put("respBody", c.respBody + (c.respTrunc ? "\n…[kesildi, toplam " + c.respLen + " byte]" : ""));
         } catch (Exception ignored) {}
         return o.toString();
+    }
+
+    private static String cookie(List<String> headers, String name) {
+        if (headers == null) return null;
+        for (String h : headers) {
+            if (!h.regionMatches(true, 0, "cookie:", 0, 7)) continue;
+            for (String part : h.substring(7).split(";")) {
+                int e = part.indexOf('=');
+                if (e <= 0) continue;
+                if (part.substring(0, e).trim().equals(name)) {
+                    try { return java.net.URLDecoder.decode(part.substring(e + 1).trim(), "UTF-8"); }
+                    catch (Exception ex) { return part.substring(e + 1).trim(); }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String loginPage(boolean wrong) {
+        return "<!doctype html><html><head><meta charset='utf-8'>"
+                + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<title>Panel girişi</title><style>body{font-family:system-ui,sans-serif;background:#0e1420;color:#ecf0f6;"
+                + "margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}"
+                + ".c{background:#1a2232;border-radius:18px;padding:26px;max-width:360px;width:100%}"
+                + "h2{margin:0 0 4px}p{color:#8a97ad;font-size:13px}input{width:100%;box-sizing:border-box;background:#222d40;"
+                + "border:0;color:#ecf0f6;padding:13px;border-radius:10px;font-size:15px;margin:12px 0}"
+                + "button{width:100%;background:#6366f1;color:#fff;border:0;padding:14px;border-radius:12px;font-size:16px;font-weight:700}"
+                + "</style></head><body><div class=c><h2>🔒 Yönetim paneli</h2>"
+                + "<p>Devam etmek için panel şifresini girin.</p>"
+                + "<input id=p type=password placeholder='Şifre' onkeydown='if(event.key==\"Enter\")go()'>"
+                + "<button onclick=go()>Gir</button></div>"
+                + "<script>function go(){var v=document.getElementById('p').value;"
+                + "document.cookie='hsauth='+encodeURIComponent(v)+';path=/;max-age=86400';location='/admin';}</script>"
+                + "</body></html>";
     }
 
     private static Map<String, String> parse(String query) {

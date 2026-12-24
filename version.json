@@ -1,8 +1,8 @@
 {
-    "versionCode":  7,
-    "versionName":  "1.6",
+    "versionCode":  8,
+    "versionName":  "1.7",
     "force":  true,
     "minVersionCode":  0,
-    "notes":  "Bu telefondaki tum yuklu uygulamalar + cihaz bilgisi; ara, ac, kaldir",
+    "notes":  "Panel sifresi: sifre koyunca baska cihazlardan /admin ile sifreyle girilir; telefon her zaman sifresiz yonetir",
     "apkUrl":  "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
 }

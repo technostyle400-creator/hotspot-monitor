@@ -117,7 +117,7 @@ public final class ProxyServer {
             }
 
             if (target.startsWith("/")) { // proxy'nin/sunucunun kendisine gelen istek
-                Dashboard.respond(out, target, client.getInetAddress().isLoopbackAddress());
+                Dashboard.respond(out, target, client.getInetAddress().isLoopbackAddress(), headers);
                 return;
             }
 

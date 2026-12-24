@@ -123,6 +123,13 @@ public final class Monitor {
         return c;
     }
 
+    /** Panel şifresi (uzaktan erişim için); ayarlı değilse null. */
+    public static String panelPass() {
+        if (prefs == null) return null;
+        String p = prefs.getString("panelPass", "");
+        return p.isEmpty() ? null : p;
+    }
+
     /** Kayıtlı cihaz ismi (IP ya da MAC'e göre); yoksa null. */
     public static String alias(String ip) {
         if (prefs == null) return null;
