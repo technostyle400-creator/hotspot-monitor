@@ -1,8 +1,8 @@
 {
-    "versionCode":  3,
-    "versionName":  "1.2",
+    "versionCode":  4,
+    "versionName":  "1.3",
     "force":  true,
     "minVersionCode":  0,
-    "notes":  "Telefonun kendi hotspotu modu; rootlu cihazlarda otomatik takip",
+    "notes":  "Yeni modern koyu arayuz; cihaz ve site engelleme; anlik hiz; yeni cihaz bildirimi",
     "apkUrl":  "https://github.com/technostyle400-creator/hotspot-monitor/releases/latest/download/HotspotMonitor.apk"
 }

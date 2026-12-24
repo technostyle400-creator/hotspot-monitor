@@ -53,6 +53,15 @@ public class HotspotService extends Service {
     private String wantName, wantPass;
     private int groupRetries;
 
+    private final Runnable speedTick = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            Monitor.sampleAll();
+            for (String ip; (ip = Monitor.newDeviceQueue.poll()) != null; ) notifyNewDevice(ip);
+            h.postDelayed(this, 1000);
+        }
+    };
+
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override
@@ -68,6 +77,9 @@ public class HotspotService extends Service {
         wantPass = intent != null ? intent.getStringExtra(EXTRA_PASS) : null;
         systemMode = intent != null && "system".equals(intent.getStringExtra(EXTRA_MODE));
         NetUtil.refreshUpstream(this);
+        Monitor.init(this);
+        Monitor.newDeviceQueue.clear();
+        h.postDelayed(speedTick, 1000);
 
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hotspot:proxy");
@@ -252,6 +264,26 @@ public class HotspotService extends Service {
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Durdur", stop).build())
                 .build();
+    }
+
+    private static final String ALERT_CHANNEL = "hotspot_alerts";
+
+    private void notifyNewDevice(String ip) {
+        Monitor.Client c = Monitor.clients.get(ip);
+        String alias = getSharedPreferences("hs", MODE_PRIVATE).getString("alias_" + ip, "");
+        String name = alias.isEmpty() ? "Cihaz " + ip.substring(ip.lastIndexOf('.') + 1) : alias;
+        String extra = c != null && c.deviceInfo != null ? "  •  " + c.deviceInfo : "";
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Yeni cihaz", NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(ip.hashCode(), new Notification.Builder(this, ALERT_CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Yeni cihaz bağlandı")
+                .setContentText(name + "  •  " + ip + extra)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
     }
 
     @Override

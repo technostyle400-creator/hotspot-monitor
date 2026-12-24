@@ -69,6 +69,7 @@ public final class ProxyServer {
         Socket upstream = null;
         long startMs = System.currentTimeMillis();
         String logHost = null, logKind = null, logUa = null;
+        if (Monitor.isDeviceBlocked(ip)) { c.active.decrementAndGet(); closeQuietly(client); return; }
         java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong();
         java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
         try {
@@ -101,6 +102,12 @@ public final class ProxyServer {
                 if (host.startsWith("[")) host = host.substring(1, host.length() - 1);
                 Monitor.visit(ip, host, "HTTPS", ua);
                 logHost = host; logKind = "HTTPS"; logUa = ua;
+                if (Monitor.isSiteBlocked(host)) {
+                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    return;
+                }
                 upstream = new Socket();
                 upstream.connect(new InetSocketAddress(host, p), 15_000);
                 out.write("HTTP/1.1 200 Connection established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -122,6 +129,7 @@ public final class ProxyServer {
             if (u.getRawQuery() != null) path += "?" + u.getRawQuery();
             Monitor.visit(ip, host, "HTTP", ua);
             logHost = host; logKind = "HTTP"; logUa = ua;
+            if (Monitor.isSiteBlocked(host)) { serveBlocked(out); return; }
             upstream = new Socket();
             upstream.connect(new InetSocketAddress(host, p), 15_000);
             StringBuilder req = new StringBuilder();
@@ -162,6 +170,7 @@ public final class ProxyServer {
         String host = null, kind = null, ua = null;
         java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong();
         java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
+        if (Monitor.isDeviceBlocked(ip)) { c.active.decrementAndGet(); closeQuietly(client); return; }
         try {
             client.setSoTimeout(30_000);
             InputStream in = new BufferedInputStream(client.getInputStream(), 70 * 1024);
@@ -198,6 +207,10 @@ public final class ProxyServer {
             in.reset();
             if (host == null || host.isEmpty()) return; // hedef bilinemiyor
             Monitor.visit(ip, host, kind, ua);
+            if (Monitor.isSiteBlocked(host)) {
+                if ("HTTP".equals(kind)) serveBlocked(client.getOutputStream());
+                return; // HTTPS: bağlantıyı düşür
+            }
             upstream = new Socket();
             upstream.connect(new InetSocketAddress(host, port), 15_000);
             pipe(client, in, upstream, c, sent, received);
@@ -276,6 +289,17 @@ public final class ProxyServer {
             counter.addAndGet(n);
             c.lastSeen = System.currentTimeMillis();
         }
+    }
+
+    private void serveBlocked(OutputStream out) throws IOException {
+        byte[] b = ("<html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+                + "<title>Engellendi</title></head><body style='font-family:sans-serif;text-align:center;padding:40px'>"
+                + "<h2>⛔ Bu site engellendi</h2><p>Ağ yöneticisi bu siteye erişimi kapattı.</p></body></html>")
+                .getBytes(StandardCharsets.UTF_8);
+        out.write(("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "
+                + b.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.write(b);
+        out.flush();
     }
 
     private void serveLocal(OutputStream out, String path) throws IOException {

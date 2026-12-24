@@ -1,10 +1,17 @@
 package com.hotspot.monitor;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -24,7 +31,20 @@ public final class Monitor {
         public final ConcurrentHashMap<String, AppStat> apps = new ConcurrentHashMap<>();
         public volatile String deviceInfo;
         public volatile String mac;
+        public volatile long downRate, upRate; // anlık byte/sn
+        private long lastDown, lastUp, lastSample;
         Client(String ip) { this.ip = ip; }
+
+        void sample(long now) {
+            long dt = now - lastSample;
+            if (lastSample != 0 && dt > 0) {
+                downRate = Math.max(0, (down.get() - lastDown) * 1000 / dt);
+                upRate = Math.max(0, (up.get() - lastUp) * 1000 / dt);
+            }
+            lastDown = down.get();
+            lastUp = up.get();
+            lastSample = now;
+        }
     }
 
     public static final class AppStat {
@@ -48,15 +68,70 @@ public final class Monitor {
     public static final ConcurrentHashMap<String, Client> clients = new ConcurrentHashMap<>();
     private static final ArrayDeque<Visit> visits = new ArrayDeque<>();
 
+    // ---------- Engelleme ----------
+    // Engellenen cihazlar (IP veya MAC) ve engellenen siteler (alan adı son eki).
+    public static final Set<String> blockedDevices = new CopyOnWriteArraySet<>();
+    public static final Set<String> blockedSites = new CopyOnWriteArraySet<>();
+    private static SharedPreferences prefs;
+    public static final ConcurrentLinkedQueue<String> newDeviceQueue = new ConcurrentLinkedQueue<>();
+
+    public static void init(Context c) {
+        prefs = c.getApplicationContext().getSharedPreferences("hs", Context.MODE_PRIVATE);
+        blockedDevices.clear();
+        blockedDevices.addAll(prefs.getStringSet("blockedDevices", Collections.emptySet()));
+        blockedSites.clear();
+        blockedSites.addAll(prefs.getStringSet("blockedSites", Collections.emptySet()));
+    }
+
+    private static void persist(String key, Set<String> set) {
+        if (prefs != null) prefs.edit().putStringSet(key, new java.util.HashSet<>(set)).apply();
+    }
+
+    public static void setDeviceBlocked(String key, boolean blocked) {
+        if (blocked) blockedDevices.add(key); else blockedDevices.remove(key);
+        persist("blockedDevices", blockedDevices);
+    }
+
+    public static void setSiteBlocked(String host, boolean blocked) {
+        host = host.toLowerCase().trim();
+        if (host.startsWith("www.")) host = host.substring(4);
+        if (blocked) blockedSites.add(host); else blockedSites.remove(host);
+        persist("blockedSites", blockedSites);
+    }
+
+    public static boolean isDeviceBlocked(String ip) {
+        if (blockedDevices.contains(ip)) return true;
+        Client c = clients.get(ip);
+        return c != null && c.mac != null && blockedDevices.contains(c.mac);
+    }
+
+    public static boolean isSiteBlocked(String host) {
+        if (blockedSites.isEmpty() || host == null) return false;
+        host = host.toLowerCase();
+        for (String b : blockedSites)
+            if (host.equals(b) || host.endsWith("." + b)) return true;
+        return false;
+    }
+
     public static Client client(String ip) {
-        Client c = clients.computeIfAbsent(ip, Client::new);
-        c.lastSeen = System.currentTimeMillis();
+        Client existing = clients.get(ip);
+        if (existing != null) { existing.lastSeen = System.currentTimeMillis(); return existing; }
+        Client c = new Client(ip);
+        Client prev = clients.putIfAbsent(ip, c);
+        if (prev != null) { prev.lastSeen = System.currentTimeMillis(); return prev; }
+        newDeviceQueue.add(ip);
         return c;
+    }
+
+    /** Her saniye çağrılır: anlık hızları günceller. */
+    public static void sampleAll() {
+        long now = System.currentTimeMillis();
+        for (Client c : clients.values()) c.sample(now);
     }
 
     /** Root ile ARP tablosundan görülen cihaz. */
     public static void seen(String ip, String mac, boolean active) {
-        Client c = clients.computeIfAbsent(ip, Client::new);
+        Client c = client(ip);
         c.mac = mac;
         if (active) c.lastSeen = System.currentTimeMillis();
     }
